@@ -1,0 +1,69 @@
+openapi: 3.1.0
+info:
+  title: CollabSpace API
+  version: 0.1.0
+  description: REST API for CollabSpace collaborative document editor.
+servers:
+  - url: /api/v1
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service is alive
+  /readyz:
+    get:
+      summary: Readiness probe (checks PostgreSQL and Redis)
+      responses:
+        "200":
+          description: Service is ready
+        "503":
+          description: Dependency unavailable
+  /workspaces:
+    get:
+      summary: List workspaces for current user
+      responses:
+        "200":
+          description: List of workspaces
+    post:
+      summary: Create a workspace
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Workspace created
+  /workspaces/{workspaceId}/documents:
+    get:
+      summary: List documents in a workspace
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: List of documents
+    post:
+      summary: Create a document
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Document created
