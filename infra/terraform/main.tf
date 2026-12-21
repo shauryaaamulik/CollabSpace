@@ -11,36 +11,28 @@ terraform {
 
 provider "azurerm" {
   features {}
+  subscription_id = var.subscription_id
 }
 
 resource "azurerm_resource_group" "main" {
-  name     = var.resource_group_name
+  name     = "rg-${var.prefix}"
   location = var.location
 }
 
-resource "azurerm_log_analytics_workspace" "main" {
-  name                = "${var.prefix}-logs"
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
-  sku                 = "PerGB2018"
-  retention_in_days   = 30
-  daily_quota_gb      = 0.1
-}
-
-resource "azurerm_application_insights" "main" {
-  name                = "${var.prefix}-ai"
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
-  workspace_id        = azurerm_log_analytics_workspace.main.id
-  application_type    = "web"
-  daily_data_cap_in_gb = 0.1
-}
-
+# No Log Analytics workspace: it is billed by data volume. Use
+# `az containerapp logs show --follow` to read live logs.
 resource "azurerm_container_app_environment" "main" {
-  name                       = "${var.prefix}-cae"
-  location                   = azurerm_resource_group.main.location
-  resource_group_name        = azurerm_resource_group.main.name
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
+  name                = "${var.prefix}-env"
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+}
+
+resource "azurerm_static_web_app" "frontend" {
+  name                = "${var.prefix}-web"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = var.web_location
+  sku_tier            = "Free"
+  sku_size            = "Free"
 }
 
 resource "azurerm_container_app" "backend" {
@@ -49,15 +41,45 @@ resource "azurerm_container_app" "backend" {
   resource_group_name          = azurerm_resource_group.main.name
   revision_mode                = "Single"
 
+  secret {
+    name  = "database-url"
+    value = var.database_url
+  }
+
   template {
     min_replicas = 0
-    max_replicas = var.backend_max_replicas
+    # Live sync state is held in memory, so there must never be a second replica.
+    max_replicas = 1
 
     container {
       name   = "backend"
       image  = var.backend_image
       cpu    = 0.25
       memory = "0.5Gi"
+
+      env {
+        name        = "DATABASE_URL"
+        secret_name = "database-url"
+      }
+      env {
+        name  = "FRONTEND_URL"
+        value = "https://${azurerm_static_web_app.frontend.default_host_name}"
+      }
+      env {
+        name  = "APP_ENV"
+        value = "production"
+      }
+      env {
+        name  = "TRUST_PROXY"
+        value = "true"
+      }
+
+      # /healthz does not touch the database, so probes never wake Neon.
+      liveness_probe {
+        transport = "HTTP"
+        path      = "/healthz"
+        port      = 8080
+      }
     }
   }
 
@@ -69,12 +91,9 @@ resource "azurerm_container_app" "backend" {
       percentage      = 100
     }
   }
-}
 
-resource "azurerm_static_web_app" "frontend" {
-  name                = "${var.prefix}-web"
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  sku_tier            = "Free"
-  sku_size            = "Free"
+  lifecycle {
+    # GitHub Actions rolls out new images after the first apply.
+    ignore_changes = [template[0].container[0].image]
+  }
 }

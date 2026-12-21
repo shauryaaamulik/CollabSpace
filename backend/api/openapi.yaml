@@ -2,68 +2,152 @@ openapi: 3.1.0
 info:
   title: CollabSpace API
   version: 0.1.0
-  description: REST API for CollabSpace collaborative document editor.
+  description: >
+    Bearer token from register or login. WebSockets: /ws/docs/{id} and /ws/chat/{ws},
+    with subprotocols "collabspace" and "token.<token>".
 servers:
-  - url: /api/v1
+  - url: /api
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
 paths:
-  /healthz:
-    get:
-      summary: Liveness probe
+  /auth/register:
+    post:
+      security: []
       responses:
-        "200":
-          description: Service is alive
-  /readyz:
-    get:
-      summary: Readiness probe (checks PostgreSQL and Redis)
+        "2XX":
+          description: Success
+  /auth/login:
+    post:
+      security: []
       responses:
-        "200":
-          description: Service is ready
-        "503":
-          description: Dependency unavailable
+        "2XX":
+          description: Success
+  /auth/logout:
+    post:
+      responses:
+        "2XX":
+          description: Success
+  /me:
+    get:
+      responses:
+        "2XX":
+          description: Success
+    patch:
+      responses:
+        "2XX":
+          description: Success
   /workspaces:
     get:
-      summary: List workspaces for current user
       responses:
-        "200":
-          description: List of workspaces
+        "2XX":
+          description: Success
     post:
-      summary: Create a workspace
-      parameters:
-        - name: Idempotency-Key
-          in: header
-          required: false
-          schema:
-            type: string
       responses:
-        "201":
-          description: Workspace created
-  /workspaces/{workspaceId}/documents:
+        "2XX":
+          description: Success
+  /workspaces/{ws}/members:
+    parameters:
+      - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
     get:
-      summary: List documents in a workspace
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
       responses:
-        "200":
-          description: List of documents
+        "2XX":
+          description: Success
     post:
-      summary: Create a document
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: Idempotency-Key
-          in: header
-          required: false
-          schema:
-            type: string
       responses:
-        "201":
-          description: Document created
+        "2XX":
+          description: Success
+  /workspaces/{ws}/members/{user}:
+    parameters:
+      - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: user, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      responses:
+        "2XX":
+          description: Success
+  /workspaces/{ws}/files:
+    parameters:
+      - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        "2XX":
+          description: Success
+    post:
+      responses:
+        "2XX":
+          description: Success
+  /workspaces/{ws}/channels:
+    parameters:
+      - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        "2XX":
+          description: Success
+    post:
+      responses:
+        "2XX":
+          description: Success
+  /files/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        "2XX":
+          description: Success
+    patch:
+      responses:
+        "2XX":
+          description: Success
+    delete:
+      responses:
+        "2XX":
+          description: Success
+  /files/{id}/comments:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        "2XX":
+          description: Success
+    post:
+      responses:
+        "2XX":
+          description: Success
+  /files/{id}/comments/{comment}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: comment, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      responses:
+        "2XX":
+          description: Success
+  /files/{id}/versions:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        "2XX":
+          description: Success
+    post:
+      responses:
+        "2XX":
+          description: Success
+  /files/{id}/versions/{version}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        "2XX":
+          description: Success
+  /channels/{channel}/messages:
+    parameters:
+      - {name: channel, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        "2XX":
+          description: Success

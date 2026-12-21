@@ -1,29 +1,33 @@
+variable "subscription_id" {
+  type        = string
+  description = "Azure subscription ID (az account show --query id -o tsv)"
+}
+
+variable "database_url" {
+  type        = string
+  description = "Neon connection string"
+  sensitive   = true
+}
+
+variable "backend_image" {
+  type        = string
+  description = "Public image, e.g. docker.io/yourname/collabspace-backend:latest"
+}
+
 variable "prefix" {
   type        = string
   description = "Resource name prefix"
   default     = "collabspace"
 }
 
-variable "resource_group_name" {
-  type        = string
-  description = "Azure resource group name"
-  default     = "rg-collabspace"
-}
-
 variable "location" {
   type        = string
-  description = "Azure region"
-  default     = "eastus"
+  description = "Region for the backend"
+  default     = "centralindia"
 }
 
-variable "backend_image" {
+variable "web_location" {
   type        = string
-  description = "Container image for the Go backend"
-  default     = "ghcr.io/collabspace/backend:latest"
-}
-
-variable "backend_max_replicas" {
-  type        = number
-  description = "Max replicas for Container App (1 in prod for cost, raised for load tests)"
-  default     = 1
+  description = "Static Web Apps region: eastasia, westeurope, centralus, eastus2 or westus2"
+  default     = "eastasia"
 }
