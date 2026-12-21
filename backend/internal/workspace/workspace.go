@@ -1,35 +1,49 @@
+// Package workspace implements role-based access to workspaces.
 package workspace
 
 import (
 	"context"
-	"log/slog"
+	"database/sql"
+	"errors"
 )
 
 // Role defines workspace authorization levels.
 type Role string
 
+// Roles, from most to least privileged.
 const (
 	RoleOwner  Role = "owner"
 	RoleEditor Role = "editor"
 	RoleViewer Role = "viewer"
 )
 
-// Authorizer checks whether a user has at least the required role in a workspace.
-type Authorizer interface {
-	Authorize(ctx context.Context, userID, workspaceID string, required Role) (bool, error)
-}
+var rank = map[Role]int{RoleViewer: 1, RoleEditor: 2, RoleOwner: 3}
 
-// Service manages workspaces, memberships, and roles.
+// Valid reports whether r is a known role.
+func (r Role) Valid() bool { return rank[r] > 0 }
+
+// AtLeast reports whether r grants everything required does.
+func (r Role) AtLeast(required Role) bool { return r.Valid() && rank[r] >= rank[required] }
+
+// Service looks up memberships.
 type Service struct {
-	logger *slog.Logger
+	db *sql.DB
 }
 
 // NewService constructs a workspace Service.
-func NewService(logger *slog.Logger) *Service {
-	return &Service{logger: logger}
+func NewService(db *sql.DB) *Service {
+	return &Service{db: db}
 }
 
-// Authorize enforces workspace role permissions.
-func (s *Service) Authorize(_ context.Context, _, _ string, _ Role) (bool, error) {
-	return false, nil
+// RoleOf returns the user's role, or "" when the user is not a member.
+// workspaceID must already be a well-formed UUID.
+func (s *Service) RoleOf(ctx context.Context, userID, workspaceID string) (Role, error) {
+	var r Role
+	err := s.db.QueryRowContext(ctx,
+		`SELECT role FROM memberships WHERE user_id = $1 AND workspace_id = $2`,
+		userID, workspaceID).Scan(&r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return r, err
 }
