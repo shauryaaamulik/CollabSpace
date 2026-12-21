@@ -133,7 +133,10 @@ function ChatRoom({ ws }: { ws: Workspace }) {
   }, [ws.id, loadMessages]);
 
   const lastId = messages.at(-1)?.id;
-  useEffect(() => bottom.current?.scrollIntoView({ block: "nearest" }), [lastId]);
+  useEffect(() => {
+    // Braces matter: newer browsers return a value here, which React would treat as cleanup.
+    bottom.current?.scrollIntoView({ block: "nearest" });
+  }, [lastId]);
 
   const send = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

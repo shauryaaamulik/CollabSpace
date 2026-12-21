@@ -18,6 +18,7 @@ const STATUS = {
   saving: "Saving…",
   offline: "Offline: changes are kept on this device",
   closed: "You no longer have access to this file",
+  rejected: "Your last change was not accepted. Reload the page.",
 };
 
 export default function FilePage() {
@@ -53,7 +54,7 @@ function FileView({ file, user }: { file: FileInfo; user: User }) {
   const { doc, status, ready, peers, setCursor } = useCollab(file.id, user, canWrite);
   const [editor, setEditor] = useState<Editor | null>(null);
   const onEditor = useCallback((e: Editor | null) => setEditor(e), []);
-  const editable = canWrite && status !== "closed";
+  const editable = canWrite && status !== "closed" && status !== "rejected";
 
   return (
     <main className="wide">

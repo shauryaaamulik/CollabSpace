@@ -12,7 +12,7 @@ const SNAPSHOT = 2;
 const REMOTE = Symbol("remote");
 
 export type Peer = { id: number; name: string; color: string; cursor?: string; seen: number };
-export type Status = "connecting" | "saved" | "saving" | "offline" | "closed";
+export type Status = "connecting" | "saved" | "saving" | "offline" | "closed" | "rejected";
 
 const COLORS = ["#2563eb", "#db2777", "#059669", "#d97706", "#7c3aed", "#dc2626"];
 
@@ -130,12 +130,15 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
         if (typeof e.data !== "string") return onBinary(new Uint8Array(e.data));
         onControl(JSON.parse(e.data));
       };
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         if (stopped) return;
         shadow?.destroy();
         shadow = null;
         others.clear();
         publishPeers();
+        // The server refused what we sent (now view-only, or too large), so
+        // retrying would fail the same way. Reloading picks up the current role.
+        if (event.code === 1008 || event.code === 1009) return setStatus("rejected");
         setStatus("offline");
         if (idle) return; // resumed when the tab is shown again
         const delay = Math.min(30_000, 500 * 2 ** attempts++) * (0.5 + Math.random() / 2);
