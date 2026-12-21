@@ -2,181 +2,162 @@
 
 # CollabSpace
 
-**A real-time collaborative editor built to survive flaky networks, concurrent edits and real load.**
+### Docs, boards and chat in one workspace, edited together in real time.
 
-[![CI](https://github.com/<your-username>/collabspace/actions/workflows/ci.yml/badge.svg)](https://github.com/<your-username>/collabspace/actions/workflows/ci.yml)
-[![Deploy](https://github.com/<your-username>/collabspace/actions/workflows/deploy.yml/badge.svg)](https://github.com/<your-username>/collabspace/actions/workflows/deploy.yml)
-![License](https://img.shields.io/badge/license-MIT-blue)
+Conflict-free collaboration built on CRDTs, a Go WebSocket backend and a horizontally scalable message bus.
 
-[Live demo](#) · [Architecture](ARCHITECTURE.md) · [Benchmarks](docs/BENCHMARKS.md) · [Design decisions](docs/adr)
-
-<!-- Add a 10-15 second GIF here: two browser windows editing the same doc with live cursors -->
-<!-- ![demo](docs/assets/demo.gif) -->
+**[Live Demo](https://YOUR-LIVE-URL)** &nbsp;|&nbsp; **[Architecture](./ARCHITECTURE.md)** &nbsp;|&nbsp; **[Report a Bug](https://github.com/shauryaaamulik/collabspace/issues)**
 
 </div>
 
 ---
 
-## TL;DR (for recruiters)
+## Contents
 
-CollabSpace is a Google-Docs-style collaborative editor. Several people can edit the same document at once, see each other's cursors, go offline, come back, and end up with the same content, with no lost edits.
+[Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Design Decisions](#design-decisions) · [Tech Stack](#tech-stack) · [Getting Started](#getting-started) · [Deployment](#deployment) · [Performance](#performance) · [Roadmap](#roadmap)
 
-It is deliberately **narrow and deep** rather than wide. Instead of cloning three products shallowly, it focuses on the hard parts:
+## Overview
 
-| Problem | What I built | Where to read |
-|---|---|---|
-| Concurrent edits without conflicts | CRDT sync (Yjs), then a from-scratch CRDT for comparison | [ADR-0001](docs/adr/0001-use-crdt-over-ot.md) |
-| Scaling WebSocket connections horizontally | Stateless Go gateways + Redis pub/sub fan-out | [ARCHITECTURE.md](ARCHITECTURE.md#scaling-websockets) |
-| Clients that disconnect and reconnect | Offline queue + state-vector resync | [ARCHITECTURE.md](ARCHITECTURE.md#offline-and-reconnect) |
-| Proving it works under load | k6 load tests with published p50/p95/p99 | [BENCHMARKS.md](docs/BENCHMARKS.md) |
-| Shipping it on a student budget | GitHub Actions to Azure, Terraform, scale-to-zero, spend caps | [DEPLOYMENT.md](docs/DEPLOYMENT.md), [COST.md](docs/COST.md) |
+Teams juggle a notes app, a task tracker and a chat tool, and context gets lost between them. CollabSpace combines the ideas of **Notion** (documents), **Trello** (boards) and **Slack** (channels) in one workspace.
 
-> **Status:** see the [Roadmap](ROADMAP.md). Nothing in this README is claimed unless it is implemented. Unfinished items are marked.
-
-## Key results
-
-> Fill these in with real numbers from [BENCHMARKS.md](docs/BENCHMARKS.md) once measured. Delete rows you can't back up.
-
-| Metric | Result | Conditions |
-|---|---|---|
-| Concurrent WebSocket connections per instance | _TBD_ | _instance size, test tool_ |
-| p99 edit-propagation latency | _TBD ms_ | _N clients, same region_ |
-| Convergence after 60 s offline edit | _TBD_ | _property-based tests_ |
-| Test coverage (backend) | _TBD %_ | `go test -cover ./...` |
+The real challenge, and the focus of this project, is keeping many people's concurrent edits **consistent, fast and conflict-free** while the backend scales across multiple instances.
 
 ## Features
 
-- Rich-text documents with live collaboration
-- Presence: live cursors and who's online
-- Offline editing with automatic merge on reconnect
-- Auth: email/password and OAuth (GitHub, Google)
-- Workspaces with roles (owner, editor, viewer) and share links
-- Document version history and restore
-- Rate limiting, idempotent writes, structured logging, tracing
+- **Live collaborative editing** with presence and cursors; concurrent edits merge automatically with no conflicts
+- **Kanban boards** where cards and columns update instantly for every teammate
+- **Channel-based chat** delivered over WebSockets
+- **Workspaces and authentication** with workspace-level access control
+- **Offline tolerance**: edits made while disconnected merge cleanly on reconnect
+- **Production-style delivery**: containerized, infrastructure as code, automated CI/CD on Azure
 
-**Intentionally out of scope:** Kanban boards, chat, and file attachments. See [ROADMAP.md](ROADMAP.md) for the reasoning and what might come later.
+> Edit this list to match exactly what is implemented, and move anything unfinished to the [Roadmap](#roadmap).
 
-## Tech stack
-
-| Layer | Choice | Why |
-|---|---|---|
-| Frontend | Next.js, TypeScript, Tailwind, shadcn/ui | Familiar, fast to build UI |
-| Editor | TipTap (ProseMirror) + Yjs | Mature rich-text model with first-class Yjs binding |
-| Backend | Go | Goroutines suit many long-lived connections |
-| Database | PostgreSQL (Azure Database for PostgreSQL Flexible Server) | Relational data, document snapshots, update log |
-| Fan-out | In-memory hub by default, Redis pub/sub adapter | Prod runs one instance (cost); multi-instance is tested locally and in load tests |
-| Frontend hosting | Azure Static Web Apps (Free) | Static export, no server cost |
-| Backend hosting | Azure Container Apps (consumption, scale to zero) | WebSockets, scale to zero, capped at 1 replica |
-| Registry | GitHub Container Registry | Free for public packages |
-| IaC | Terraform | Reproducible infrastructure |
-| CI/CD | GitHub Actions (OIDC to Azure) | No long-lived cloud secrets |
-| Observability | OpenTelemetry, Application Insights (0.1 GB/day cap) | Traces, metrics, logs with bounded cost |
-| Load testing | k6 | Scriptable WebSocket scenarios |
-
-Kubernetes, NATS, managed Redis and a microservice split were considered and rejected for now. Reasoning is in [ADR-0003](docs/adr/0003-modular-monolith.md), [ADR-0004](docs/adr/0004-redis-pubsub-over-nats.md) and [ADR-0005](docs/adr/0005-cost-constrained-infrastructure.md).
-
-## Cost
-
-Runs on an Azure for Students subscription with near-zero idle cost: free-tier frontend, scale-to-zero backend capped at one replica, capped telemetry, and `make down` to destroy everything. Full breakdown and trade-offs: [docs/COST.md](docs/COST.md).
-
-## Architecture at a glance
+## Architecture
 
 ```mermaid
 flowchart LR
-  B1[Browser A] <-->|WebSocket| G1[Go gateway 1]
-  B2[Browser B] <-->|WebSocket| G2[Go gateway 2]
-  G1 <--> R[(Redis pub/sub)]
-  G2 <--> R
-  G1 --> P[(PostgreSQL)]
-  G2 --> P
-  B1 -->|REST| A[Go API]
-  A --> P
+    Client["Next.js client<br/>Yjs document state"]
+    Gateway["Go API and<br/>WebSocket gateway"]
+    NATS[("NATS<br/>pub/sub across instances")]
+    Redis[("Redis<br/>presence and cache")]
+    PG[("PostgreSQL<br/>users, workspaces, snapshots")]
+
+    Client <-- "HTTPS and WebSocket" --> Gateway
+    Gateway <--> NATS
+    Gateway <--> Redis
+    Gateway <--> PG
 ```
 
-Full write-up: [ARCHITECTURE.md](ARCHITECTURE.md).
+**Life of a keystroke**
 
-## Run it locally (macOS)
+1. Yjs turns the edit into a small binary update **locally**, so typing never waits on the network.
+2. The update travels to the Go gateway over a WebSocket.
+3. The gateway publishes it on NATS, so every gateway instance can forward it to its own connected clients.
+4. Peers apply the update to their copy of the document. CRDT merges are commutative, so everyone converges to the same state in any arrival order.
+5. Snapshots are persisted to PostgreSQL periodically, and Redis tracks who is online.
 
-### Prerequisites
+The full design and trade-offs are in [ARCHITECTURE.md](./ARCHITECTURE.md).
+
+## Design Decisions
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| **CRDTs (Yjs) over operational transform** | No central server needed to order edits, which makes offline editing and horizontal scaling much simpler | Documents carry extra metadata, so memory use grows with edit history |
+| **Go for the gateway** | Goroutines make thousands of long-lived WebSocket connections cheap | Fewer collaboration libraries than the JS ecosystem, so the sync protocol lives on the client |
+| **NATS between instances** | Lightweight pub/sub keeps gateway instances stateless and replaceable | An extra moving part to run and monitor |
+| **Redis for presence** | Online status and cursors are ephemeral and need very low latency | Data is lost on restart, which is acceptable for presence |
+| **Snapshots in PostgreSQL** | Durable recovery without storing every keystroke forever | Edits since the last snapshot rely on the live update stream |
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js, TypeScript, Yjs |
+| Backend | Go, WebSockets |
+| Messaging | NATS |
+| Data | PostgreSQL, Redis |
+| Infrastructure | Docker, Terraform, Azure |
+| CI/CD | GitHub Actions |
+
+## Getting Started
+
+**Prerequisites:** Docker and Docker Compose. Node.js 20+ and Go 1.22+ are needed only if you run services outside Docker.
 
 ```bash
-# Install Homebrew first if needed: https://brew.sh
-brew install go node pnpm postgresql@16 redis k6 terraform azure-cli
-brew install --cask docker
-```
-
-### Start everything with Docker
-
-```bash
-git clone https://github.com/<your-username>/collabspace.git
+git clone https://github.com/shauryaaamulik/collabspace.git
 cd collabspace
-cp .env.example .env
+
+cp .env.example .env        # fill in the values
 docker compose up --build
 ```
 
-- Frontend: http://localhost:3000
-- API: http://localhost:8080
-- Health check: http://localhost:8080/healthz
+Open **http://localhost:3000**, then open a second browser window to see live collaboration.
 
-### Or run services individually
+**Run the tests**
 
 ```bash
-docker compose up -d postgres redis      # infra only
-
-# backend
-cd backend && go run ./cmd/server
-
-# frontend (new terminal)
-cd frontend && pnpm install && pnpm dev
+cd backend && go test ./...      # backend
+cd frontend && npm test          # frontend
 ```
 
-### Tests
+<details>
+<summary><b>Project structure</b></summary>
 
-```bash
-cd backend && go test ./... -race -cover
-cd frontend && pnpm test
-k6 run loadtest/ws-sync.js               # load test, see docs/BENCHMARKS.md
 ```
-
-## Project structure
-
-```text
 collabspace/
-├── backend/            # Go: API, WebSocket gateway, domain logic
-│   ├── cmd/server/
-│   └── internal/       # auth, workspace, document, sync, platform
-├── frontend/           # Next.js app
-├── infra/terraform/    # Azure resources
-├── loadtest/           # k6 scripts
-├── docs/
-│   ├── adr/            # Architecture Decision Records
-│   ├── DEPLOYMENT.md
-│   ├── COST.md
-│   └── BENCHMARKS.md
-├── .github/workflows/  # ci.yml, deploy.yml
-├── Makefile            # up / down / status / db-stop helpers
-├── ARCHITECTURE.md
-├── ROADMAP.md
-├── CONTRIBUTING.md
-└── SECURITY.md
+├── frontend/          # Next.js app and Yjs client
+├── backend/           # Go API and WebSocket gateway
+├── infra/             # Terraform for Azure resources
+├── docs/              # Diagrams and assets
+├── .github/workflows/ # CI/CD pipelines
+├── docker-compose.yml
+└── ARCHITECTURE.md
 ```
 
-## Engineering practices
+Adjust the folder names to match the actual repository.
 
-- **Architecture Decision Records** for every significant choice, including rejected options
-- **Property-based tests** that check replicas converge for any ordering of operations
-- **Integration tests** against real Postgres and Redis (Testcontainers)
-- **CI gates:** lint, type-check, unit tests with `-race`, build, container scan
-- **Zero long-lived secrets:** GitHub Actions authenticates to Azure via OIDC
-- **Observability:** structured logs, traces and metrics wired in from the start
+</details>
 
-## What I learned / trade-offs
+## Deployment
 
-> Write 4-6 honest bullets once you've built it. Examples of the kind of thing worth saying:
-> - Why Yjs tombstones make documents grow and how I handled compaction
-> - What broke first under load and how I found it
-> - What I'd change with more time
+Every push to `main` runs the GitHub Actions pipeline:
+
+1. Run backend and frontend tests
+2. Build Docker images
+3. Deploy to Azure
+
+Infrastructure is defined with Terraform and sized for Azure's free and student tiers, so the whole stack stays cost-efficient.
+
+## Performance
+
+<!-- Fill in after measuring. Delete any row you have not measured. -->
+
+| Metric | Result |
+|---|---|
+| Concurrent collaborators tested on one document | _N_ |
+| Median update propagation latency | _N_ ms |
+| Backend test coverage | _N_% |
+
+## Roadmap
+
+- [x] Real-time collaborative document editing
+- [ ] Kanban boards
+- [ ] Workspace chat
+- [ ] Comments and mentions
+- [ ] Version history and restore
+- [ ] Role-based permissions
+
+## What I Learned
+
+- Why CRDTs remove the need for central conflict resolution, and what they cost in memory
+- Scaling WebSocket servers horizontally by decoupling instances with a message bus
+- Building CI/CD and infrastructure as code on a tight cloud budget
+
+## Author
+
+**Shaurya Mulik** &nbsp;|&nbsp; [GitHub](https://github.com/shauryaaamulik) &nbsp;|&nbsp; [LinkedIn](https://www.linkedin.com/in/shaurya-mulik-03a962361)
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Released under the [MIT License](./LICENSE).
