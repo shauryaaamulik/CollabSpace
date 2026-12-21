@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import AuthForm from "@/components/AuthForm";
 import { useWorkspaces } from "@/components/useWorkspaces";
 import { api, getToken, wsUrl, type Workspace } from "@/lib/api";
+import { pauseWhenHidden } from "@/lib/idle";
 import { useSession } from "@/lib/session";
 
 type Channel = { id: string; name: string };
@@ -84,6 +85,7 @@ function ChatRoom({ ws }: { ws: Workspace }) {
 
   useEffect(() => {
     let stopped = false;
+    let idle = false;
     let attempts = 0;
     let retry: ReturnType<typeof setTimeout>;
     const connect = () => {
@@ -105,12 +107,26 @@ function ChatRoom({ ws }: { ws: Workspace }) {
       s.onclose = () => {
         if (stopped) return;
         setOnline(false);
+        if (idle) return;
         retry = setTimeout(connect, Math.min(30_000, 500 * 2 ** attempts++) * (0.5 + Math.random() / 2));
       };
     };
     connect();
+    const stopIdle = pauseWhenHidden(
+      () => {
+        idle = true;
+        clearTimeout(retry);
+        socket.current?.close();
+      },
+      () => {
+        idle = false;
+        attempts = 0;
+        if (!socket.current || socket.current.readyState === WebSocket.CLOSED) connect();
+      },
+    );
     return () => {
       stopped = true;
+      stopIdle();
       clearTimeout(retry);
       socket.current?.close();
     };

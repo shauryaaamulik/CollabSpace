@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"sort"
 	"time"
 
@@ -13,8 +14,8 @@ import (
 
 // OpenDB connects to PostgreSQL. Idle connections are released quickly so that
 // serverless databases such as Neon can suspend.
-func OpenDB(url string) (*sql.DB, error) {
-	db, err := sql.Open("postgres", url)
+func OpenDB(dsn string) (*sql.DB, error) {
+	db, err := sql.Open("postgres", normalizeURL(dsn))
 	if err != nil {
 		return nil, err
 	}
@@ -53,4 +54,20 @@ func Migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// normalizeURL drops channel_binding, which Neon adds to its connection strings
+// but lib/pq would forward to the server as an unknown setting.
+func normalizeURL(dsn string) string {
+	u, err := url.Parse(dsn)
+	if err != nil || u.Scheme == "" {
+		return dsn
+	}
+	q := u.Query()
+	if !q.Has("channel_binding") {
+		return dsn
+	}
+	q.Del("channel_binding")
+	u.RawQuery = q.Encode()
+	return u.String()
 }

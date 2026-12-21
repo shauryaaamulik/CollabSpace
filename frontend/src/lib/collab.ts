@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { api, ApiError, getToken, wsUrl, type User } from "./api";
+import { pauseWhenHidden } from "./idle";
 
 const UPDATE = 0;
 const AWARENESS = 1;
@@ -40,6 +41,7 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
     let ws: WebSocket | null = null;
     let shadow: Y.Doc | null = null; // what the server has, built during the initial load
     let stopped = false;
+    let idle = false;
     let pending = 0;
     let attempts = 0;
     let retry: ReturnType<typeof setTimeout>;
@@ -119,7 +121,7 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
     }
 
     function connect() {
-      if (stopped) return;
+      if (stopped || idle) return;
       shadow = new Y.Doc();
       pending = 0;
       ws = new WebSocket(`${wsUrl()}/ws/docs/${fileId}`, ["collabspace", `token.${getToken()}`]);
@@ -135,6 +137,7 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
         others.clear();
         publishPeers();
         setStatus("offline");
+        if (idle) return; // resumed when the tab is shown again
         const delay = Math.min(30_000, 500 * 2 ** attempts++) * (0.5 + Math.random() / 2);
         retry = setTimeout(async () => {
           try {
@@ -156,10 +159,28 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
 
     setDoc(ydoc);
     setReady(false);
-    local.whenSynced.then(connect);
+    let stopIdle = () => {};
+    local.whenSynced.then(() => {
+      if (stopped) return;
+      connect();
+      stopIdle = pauseWhenHidden(
+        () => {
+          idle = true;
+          clearTimeout(retry);
+          ws?.close();
+        },
+        () => {
+          idle = false;
+          attempts = 0;
+          // A socket that is still closing reconnects from its onclose handler.
+          if (!ws || ws.readyState === WebSocket.CLOSED) connect();
+        },
+      );
+    });
 
     return () => {
       stopped = true;
+      stopIdle();
       presence(true);
       clearInterval(heartbeat);
       clearTimeout(retry);
