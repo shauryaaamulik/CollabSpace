@@ -13,9 +13,12 @@ type Config struct {
 	Env         string
 	Port        string
 	DatabaseURL string
-	RedisURL    string
-	SyncHub     string
-	JWTSecret   string
+	// FrontendURL lists the browser origins (comma separated) allowed to call the API.
+	FrontendURL string
+	// StaticDir, when set, is served at / so one container can run the whole app.
+	StaticDir string
+	// TrustProxy reads the client address from X-Forwarded-For.
+	TrustProxy bool
 }
 
 // LoadConfig reads configuration from environment variables with local defaults.
@@ -24,9 +27,9 @@ func LoadConfig() Config {
 		Env:         getEnv("APP_ENV", "development"),
 		Port:        getEnv("PORT", "8080"),
 		DatabaseURL: getEnv("DATABASE_URL", ""),
-		RedisURL:    getEnv("REDIS_URL", ""),
-		SyncHub:     getEnv("SYNC_HUB", "memory"),
-		JWTSecret:   getEnv("JWT_SECRET", ""),
+		FrontendURL: getEnv("FRONTEND_URL", "http://localhost:3000"),
+		StaticDir:   getEnv("STATIC_DIR", ""),
+		TrustProxy:  getEnv("TRUST_PROXY", "") == "true",
 	}
 }
 

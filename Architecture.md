@@ -1,3 +1,5 @@
+> **Note:** this is the original design. The running system is simpler (one backend instance, no Redis or NATS). See the README.
+
 # Architecture
 
 This document explains how CollabSpace works and why it is built this way. Decisions with real alternatives have their own record in [docs/adr](docs/adr).

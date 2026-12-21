@@ -25,3 +25,5 @@ infra/terraform/*.tfvars
 .idea/
 .vscode/
 .venv/
+frontend/*.tsbuildinfo
+frontend/next-env.d.ts

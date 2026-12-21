@@ -1,14 +1,26 @@
 import type { ReactNode } from "react";
+import Header from "@/components/Header";
+import { SessionProvider } from "@/lib/session";
+import "./globals.css";
 
 export const metadata = {
   title: "CollabSpace",
-  description: "Real-time collaborative editor built to survive flaky networks and concurrent edits.",
+  description: "Sheets, documents, boards and chat, edited together in real time.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <head>
+        {/* Runtime settings, so one build can point at any backend. */}
+        <script src="/config.js" />
+      </head>
+      <body>
+        <SessionProvider>
+          <Header />
+          {children}
+        </SessionProvider>
+      </body>
     </html>
   );
 }
