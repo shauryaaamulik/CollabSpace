@@ -10,7 +10,7 @@ status:
 	docker compose ps
 
 db-stop:
-	docker compose stop postgres redis
+	docker compose stop postgres
 
 test:
 	cd backend && go test ./... -race -cover
@@ -18,4 +18,4 @@ test:
 
 lint:
 	cd backend && go vet ./...
-	cd frontend && pnpm lint
+	cd frontend && pnpm typecheck

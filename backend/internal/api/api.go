@@ -213,7 +213,7 @@ func (a *API) Handler() http.Handler {
 			w.Header().Set("Cache-Control", "no-cache")
 			_, _ = w.Write([]byte(`window.__CONFIG__={apiUrl:location.origin};`))
 		})
-		mux.Handle("GET /", http.FileServer(http.Dir(a.cfg.StaticDir)))
+		mux.Handle("GET /", staticHandler(a.cfg.StaticDir))
 	}
 	return a.middleware(mux)
 }
