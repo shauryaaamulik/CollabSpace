@@ -2,23 +2,23 @@
 
 # CollabSpace
 
-### Sheets, docs, boards and chat in one workspace, edited together in real time.
+### One workspace. Sheets, docs, boards and chat. All in real time.
 
-Conflict-free collaboration built on CRDTs, a Go WebSocket backend and PostgreSQL.
+A collaborative productivity platform where teams can work together using conflict-free editing powered by CRDTs.
 
-**[Architecture](./Architecture.md)** &nbsp;|&nbsp; **[Report a Bug](https://github.com/shauryaaamulik/collabspace/issues)**
+[🚀 Live Demo](https://witty-plant-0a7e31500.3.azurestaticapps.net) · [GitHub Repository](https://github.com/shauryaaamulik/CollabSpace) · [Report a Bug](https://github.com/shauryaaamulik/CollabSpace/issues)
 
 </div>
 
 ---
 
-## Contents
-
-[Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Design Decisions](#design-decisions) · [Tech Stack](#tech-stack) · [Getting Started](#getting-started) · [Deployment](#deployment) · [Roadmap](#roadmap)
-
 ## Overview
 
-CollabSpace brings spreadsheets, documents, Kanban boards and channel chat into one workspace. Concurrent edits are merged with CRDTs (Yjs), so nobody overwrites anyone else's document.
+CollabSpace brings spreadsheets, rich-text documents, Kanban boards, and channel-based chat into a single collaborative workspace.
+
+Built around **Yjs CRDTs**, it supports concurrent editing without traditional document-locking mechanisms. Changes are synchronized between collaborators, while offline edits can be applied when a user reconnects.
+
+**Try it live:** https://witty-plant-0a7e31500.3.azurestaticapps.net
 
 ## Features
 
@@ -36,41 +36,87 @@ CollabSpace brings spreadsheets, documents, Kanban boards and channel chat into 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    Client["Next.js static site<br/>Yjs document state"]
-    API["Go API and<br/>WebSocket server"]
-    PG[("PostgreSQL<br/>accounts, updates, chat")]
-    Client <-- "HTTPS and WebSocket" --> API
-    API <--> PG
+flowchart TD
+    U[Users / Browsers]
+
+    subgraph Azure
+        FE[Next.js Frontend<br/>Azure Static Web Apps]
+        BE[Go API + WebSocket Server<br/>Azure Container Apps]
+    end
+
+    DB[(Neon PostgreSQL)]
+
+    U -->|HTTPS| FE
+    FE <-->|REST API / WebSockets| BE
+    BE <-->|SQL| DB
 ```
 
-Each edit becomes a small Yjs update. The server saves it, then relays it to everyone else on that file. The server never interprets document contents; long update logs are compacted using a merged state sent by a client.
+### Real-Time Collaboration Flow
 
-The backend keeps connections in memory, so run **exactly one instance**.
+1. A user makes an edit to a document.
+2. Yjs generates a CRDT update.
+3. The backend persists the update.
+4. The update is broadcast to connected collaborators.
+5. Other clients merge the update into their local document state.
 
-## Design Decisions
+CRDTs allow concurrent changes to merge without requiring a central conflict-resolution mechanism.
 
-| Decision | Why | Trade-off |
+## Cloud Deployment
+
+CollabSpace is deployed on Microsoft Azure using a cost-conscious architecture.
+
+| Component | Deployment | Configuration |
 |---|---|---|
-| CRDTs (Yjs) | Offline edits merge without conflicts | Documents carry merge metadata |
-| Single backend instance, no Redis or NATS | Fits free tiers | Cannot scale out without adding a message bus |
-| Bearer tokens, not cookies | Frontend and API are on different domains | The token sits in browser storage, so script injection must be prevented |
+| Frontend | Azure Static Web Apps | Free tier |
+| Backend | Azure Container Apps | Consumption plan |
+| Database | Neon PostgreSQL | Free tier |
+| Container Images | Docker Hub | Public repository |
+| CI/CD | GitHub Actions | Automated deployment |
+| Infrastructure | Terraform | Infrastructure as Code |
 
-## Tech Stack
+### Deployment Highlights
 
-Next.js, TypeScript, Yjs, TipTap · Go, WebSockets · PostgreSQL · Docker, Terraform, Azure · GitHub Actions
+- Automated testing and Docker image publishing through GitHub Actions.
+- Backend deployment to Azure Container Apps.
+- Frontend deployment to Azure Static Web Apps.
+- GitHub Actions authentication with Azure using OpenID Connect.
+- Backend configured with scale-to-zero and a maximum of one replica.
+- PostgreSQL connection managed through Neon.
 
-## Getting Started
+**Live Application:**  
+https://witty-plant-0a7e31500.3.azurestaticapps.net
 
-You need Docker with Compose.
+**Backend Health Check:**  
+https://collabspace-api.blackriver-a1fbab48.eastasia.azurecontainerapps.io/healthz
+
+**Backend Readiness Check:**  
+https://collabspace-api.blackriver-a1fbab48.eastasia.azurecontainerapps.io/readyz
+
+For deployment instructions, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+## Getting Started Locally
+
+### Prerequisites
+
+- Git
+- Docker
+- Docker Compose
+
+### Clone the Repository
 
 ```bash
 git clone https://github.com/shauryaaamulik/CollabSpace.git
+
 cd CollabSpace
+```
+
+### Start the Application
+
+```bash
 docker compose up --build
 ```
 
-Open <http://localhost:3000>.
+Open the application:
 
 ### Tests
 
@@ -83,23 +129,75 @@ cd frontend && pnpm test:e2e        # browser tests: needs the app running (BASE
 The browser tests open two browsers at once, so they check real-time sync, live cursors, drawing and chat.
 When running the server for them, set `AUTH_RATE_LIMIT=1000`. CI runs all three on every push.
 
-## Deployment
+### Running Tests
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Azure and [docs/COST.md](docs/COST.md) for free-tier limits.
+Backend:
 
-## Roadmap
+```bash
+cd backend
+go test ./...
+```
 
-See [ROADMAP.md](ROADMAP.md).
+Frontend:
+
+```bash
+cd frontend
+pnpm test
+```
+
+## Project Structure
+
+```text
+CollabSpace/
+├── backend/              # Go backend and WebSocket server
+├── frontend/             # Next.js frontend
+├── infra/
+│   └── terraform/        # Azure infrastructure
+├── docs/
+│   ├── DEPLOYMENT.md     # Deployment instructions
+│   └── COST.md           # Cost and free-tier information
+├── .github/
+│   └── workflows/        # CI/CD workflows
+├── Architecture.md
+├── ROADMAP.md
+├── docker-compose.yml
+└── README.md
+```
+
+## Key Engineering Decisions
+
+| Decision | Reason |
+|---|---|
+| Yjs CRDTs | Enable concurrent editing without traditional locking. |
+| WebSockets | Provide low-latency real-time communication. |
+| PostgreSQL | Persist users, collaboration updates, and chat history. |
+| Single backend replica | Maintain in-memory connection and collaboration state without introducing Redis or NATS. |
+| Azure Consumption | Keep hosting costs low for a small-scale deployment. |
+| Terraform | Make cloud infrastructure reproducible. |
+| GitHub Actions | Automate testing, image publishing, and deployment. |
 
 ## What I Learned
 
-- Why CRDTs remove the need for central conflict resolution, and what they cost in memory
-- Building CI/CD and infrastructure as code on a tight cloud budget
+- Implementing real-time collaborative systems using CRDTs.
+- Designing WebSocket-based communication between clients and servers.
+- Building full-stack applications with Go and Next.js.
+- Managing persistent application data with PostgreSQL.
+- Containerizing applications using Docker.
+- Deploying applications to Azure using Terraform.
+- Implementing CI/CD pipelines with GitHub Actions and Azure OIDC authentication.
+- Designing cloud infrastructure with cost and scalability constraints in mind.
+
+## Roadmap
+
+See [`ROADMAP.md`](ROADMAP.md) for planned improvements.
 
 ## Author
 
-**Shaurya Mulik** &nbsp;|&nbsp; [GitHub](https://github.com/shauryaaamulik) &nbsp;|&nbsp; [LinkedIn](https://www.linkedin.com/in/shaurya-mulik-03a962361)
+**Shaurya Mulik**
+
+- GitHub: [@shauryaaamulik](https://github.com/shauryaaamulik)
+- LinkedIn: [Shaurya Mulik](https://www.linkedin.com/in/shaurya-mulik-03a962361/)
 
 ## License
 
-Released under the [MIT License](./LICENSE).
+This project is licensed under the [MIT License](LICENSE).
