@@ -214,9 +214,9 @@ export default function DocEditor({ doc, awareness, canWrite, title, onEditor }:
         </div>
       )}
       <div className="toolbar ribbon">
-        <Btn label="Print or save as PDF" on={() => window.print()}><Printer size={16} /></Btn>
-        <Btn label="Download Word file" on={() => exportFile("doc")}><Download size={16} /></Btn>
-        <Btn label="Download HTML" on={() => exportFile("html")}><Download size={16} />html</Btn>
+        <Btn label="Print or save as PDF" on={() => window.print()}><Printer size={16} /> PDF</Btn>
+        <Btn label="Download Word file" on={() => exportFile("doc")}><Download size={16} /> Word</Btn>
+        <Btn label="Download HTML" on={() => exportFile("html")}><Download size={16} /> HTML</Btn>
         {message && <span className="muted" role="status">{message}</span>}
       </div>
       <EditorContent editor={editor} className="page" />

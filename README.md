@@ -24,8 +24,10 @@ CollabSpace brings spreadsheets, documents, Kanban boards and channel chat into 
 
 - **Accounts** with revocable sessions and salted PBKDF2 password hashes
 - **Workspaces** with owner, editor and viewer roles
-- **Sheets** (26 columns by 100 rows) with formulas (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ROUND`, `IF`), paste and CSV export
-- **Documents** with rich text editing
+- **Sheets** (26 columns by 100 rows) with bold, italic, alignment, text and fill colours, and formulas (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ROUND`, `IF`), paste and CSV export
+- **Documents** like Word: fonts, sizes, text and highlight colours, alignment, lists, checklists, tables, links, images, find and replace, print/PDF and Word export
+- **Whiteboard** to draw together: pen, shapes, arrows, text, eraser, undo, PNG export
+- **Live cursors** with each person's name (lowercase) in their own colour, in documents, sheets, boards and the whiteboard
 - **Kanban boards** with drag and drop
 - **Channel chat** with history and @mention highlighting
 - **Comments** and **version history** with restore
@@ -70,7 +72,16 @@ docker compose up --build
 
 Open <http://localhost:3000>.
 
-Tests: `cd backend && go test ./...` and `cd frontend && pnpm test`.
+### Tests
+
+```bash
+cd backend  && go test ./...        # add TEST_DATABASE_URL=postgres://... to include the database tests
+cd frontend && pnpm test            # unit tests (formulas, drawing, presence)
+cd frontend && pnpm test:e2e        # browser tests: needs the app running (BASE_URL, default http://localhost:8080)
+```
+
+The browser tests open two browsers at once, so they check real-time sync, live cursors, drawing and chat.
+When running the server for them, set `AUTH_RATE_LIMIT=1000`. CI runs all three on every push.
 
 ## Deployment
 

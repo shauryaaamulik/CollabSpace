@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 )
 
 // Config holds runtime configuration loaded from environment variables.
@@ -19,17 +20,20 @@ type Config struct {
 	StaticDir string
 	// TrustProxy reads the client address from X-Forwarded-For.
 	TrustProxy bool
+	// AuthRateLimit is how many sign-up or sign-in attempts one address may make per minute.
+	AuthRateLimit int
 }
 
 // LoadConfig reads configuration from environment variables with local defaults.
 func LoadConfig() Config {
 	return Config{
-		Env:         getEnv("APP_ENV", "development"),
-		Port:        getEnv("PORT", "8080"),
-		DatabaseURL: getEnv("DATABASE_URL", ""),
-		FrontendURL: getEnv("FRONTEND_URL", "http://localhost:3000"),
-		StaticDir:   getEnv("STATIC_DIR", ""),
-		TrustProxy:  getEnv("TRUST_PROXY", "") == "true",
+		Env:           getEnv("APP_ENV", "development"),
+		Port:          getEnv("PORT", "8080"),
+		DatabaseURL:   getEnv("DATABASE_URL", ""),
+		FrontendURL:   getEnv("FRONTEND_URL", "http://localhost:3000"),
+		StaticDir:     getEnv("STATIC_DIR", ""),
+		TrustProxy:    getEnv("TRUST_PROXY", "") == "true",
+		AuthRateLimit: envInt("AUTH_RATE_LIMIT", 10),
 	}
 }
 
@@ -72,4 +76,11 @@ func ReadyHandler(check func(context.Context) error) http.HandlerFunc {
 		w.WriteHeader(http.StatusOK)
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ready"})
 	}
+}
+
+func envInt(key string, fallback int) int {
+	if n, err := strconv.Atoi(os.Getenv(key)); err == nil && n > 0 {
+		return n
+	}
+	return fallback
 }

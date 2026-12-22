@@ -92,7 +92,7 @@ button[aria-current="true"] { background: var(--accent-soft); color: var(--accen
 .comment.resolved { opacity: .55; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; padding: .4rem; margin-bottom: .5rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .toolbar select { padding: .3rem .4rem; font-size: .85rem; max-width: 9rem; }
-.tool { position: relative; display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 .4rem; border-color: transparent; background: none; gap: .2rem; font-size: .8rem; }
+.tool { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 .4rem; border-color: transparent; background: none; gap: .2rem; font-size: .8rem; }
 .tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .tool input[type=color] { position: absolute; inset: 0; opacity: 0; cursor: pointer; padding: 0; border: 0; width: 100%; height: 100%; }
 .colorbar { font-weight: 800; border-bottom: 3px solid; line-height: 1.1; }
@@ -169,3 +169,4 @@ button[aria-current="true"] { background: var(--accent-soft); color: var(--accen
   .workspace { display: block; }
   .page { border: 0; box-shadow: none; }
 }
+.toolbar > input[type=color] { width: 30px; height: 26px; padding: 2px; border-radius: 8px; }
