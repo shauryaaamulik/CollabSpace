@@ -37,7 +37,7 @@ func New(db *sql.DB, gateway *csync.Gateway, cfg platform.Config, logger *slog.L
 	return &API{
 		db: db, auth: auth.NewService(db), workspaces: workspace.NewService(db),
 		gateway: gateway, cfg: cfg, logger: logger,
-		limiter: newLimiter(10, time.Minute), hashing: make(chan struct{}, 4),
+		limiter: newLimiter(cfg.AuthRateLimit, time.Minute), hashing: make(chan struct{}, 4),
 	}
 }
 

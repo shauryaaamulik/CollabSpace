@@ -2,11 +2,16 @@
 
 import { useEffect, useMemo, useReducer, useState, type FormEvent } from "react";
 import type * as Y from "yjs";
+import type { Awareness } from "y-protocols/awareness";
+import type { Peer } from "@/lib/presence";
+import { usePointer } from "@/lib/usePointer";
+import Cursors from "./Cursors";
 
 export type Column = { title: string; order: number };
 export type Card = { title: string; column: string; order: number };
 
-export default function Board({ doc, canWrite }: { doc: Y.Doc; canWrite: boolean }) {
+export default function Board({ doc, awareness, canWrite, peers }: { doc: Y.Doc; awareness: Awareness; canWrite: boolean; peers: Peer[] }) {
+  const pointer = usePointer(awareness);
   const columns = useMemo(() => doc.getMap<Column>("columns"), [doc]);
   const cards = useMemo(() => doc.getMap<Card>("cards"), [doc]);
   const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -55,6 +60,7 @@ export default function Board({ doc, canWrite }: { doc: Y.Doc; canWrite: boolean
 
   const list = sorted(columns);
   return (
+    <div className="board-wrap" {...pointer}>
     <div className="board">
       {list.map(([colId, col]) => (
         <section
@@ -120,6 +126,8 @@ export default function Board({ doc, canWrite }: { doc: Y.Doc; canWrite: boolean
           <input name="title" placeholder="Add a column (e.g. To do)" maxLength={80} />
         </form>
       )}
+    </div>
+    <Cursors peers={peers} />
     </div>
   );
 }

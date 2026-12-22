@@ -22,34 +22,16 @@ Built around **Yjs CRDTs**, it supports concurrent editing without traditional d
 
 ## Features
 
-- **Authentication** — Account registration, login, revocable sessions, and securely hashed passwords.
-- **Workspaces** — Collaborative spaces with owner, editor, and viewer roles.
-- **Spreadsheets** — 26 columns × 100 rows, formulas, paste support, and CSV export.
-- **Documents** — Rich-text collaborative editing.
-- **Kanban Boards** — Task management with drag-and-drop interactions.
-- **Channel Chat** — Message history and @mention highlighting.
-- **Comments** — Contextual collaboration and discussions.
-- **Version History** — View and restore previous document states.
-- **Offline Tolerance** — Reconnect and synchronize edits made while disconnected.
-- **Real-Time Collaboration** — Concurrent updates synchronized using Yjs.
-
-## Tech Stack
-
-| Layer | Technologies |
-|---|---|
-| Frontend | Next.js, TypeScript |
-| Rich Text Editing | TipTap |
-| Real-Time Collaboration | Yjs, WebSockets |
-| Backend | Go |
-| Database | PostgreSQL |
-| Containerization | Docker |
-| Infrastructure as Code | Terraform |
-| Cloud Deployment | Microsoft Azure |
-| Frontend Hosting | Azure Static Web Apps |
-| Backend Hosting | Azure Container Apps |
-| Database Hosting | Neon PostgreSQL |
-| CI/CD | GitHub Actions |
-| Container Registry | Docker Hub |
+- **Accounts** with revocable sessions and salted PBKDF2 password hashes
+- **Workspaces** with owner, editor and viewer roles
+- **Sheets** (26 columns by 100 rows) with bold, italic, alignment, text and fill colours, and formulas (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ROUND`, `IF`), paste and CSV export
+- **Documents** like Word: fonts, sizes, text and highlight colours, alignment, lists, checklists, tables, links, images, find and replace, print/PDF and Word export
+- **Whiteboard** to draw together: pen, shapes, arrows, text, eraser, undo, PNG export
+- **Live cursors** with each person's name (lowercase) in their own colour, in documents, sheets, boards and the whiteboard
+- **Kanban boards** with drag and drop
+- **Channel chat** with history and @mention highlighting
+- **Comments** and **version history** with restore
+- **Offline tolerance**: edits made while disconnected are sent on reconnect
 
 ## Architecture
 
@@ -136,9 +118,16 @@ docker compose up --build
 
 Open the application:
 
-```text
-http://localhost:3000
+### Tests
+
+```bash
+cd backend  && go test ./...        # add TEST_DATABASE_URL=postgres://... to include the database tests
+cd frontend && pnpm test            # unit tests (formulas, drawing, presence)
+cd frontend && pnpm test:e2e        # browser tests: needs the app running (BASE_URL, default http://localhost:8080)
 ```
+
+The browser tests open two browsers at once, so they check real-time sync, live cursors, drawing and chat.
+When running the server for them, set `AUTH_RATE_LIMIT=1000`. CI runs all three on every push.
 
 ### Running Tests
 

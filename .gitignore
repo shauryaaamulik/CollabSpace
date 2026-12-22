@@ -27,3 +27,5 @@ infra/terraform/*.tfvars
 .venv/
 frontend/*.tsbuildinfo
 frontend/next-env.d.ts
+frontend/test-results/
+frontend/playwright-report/

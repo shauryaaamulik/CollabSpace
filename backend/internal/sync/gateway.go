@@ -22,6 +22,7 @@ const (
 
 const (
 	maxMessage   = 4 << 20
+	maxAwareness = 64 << 10 // room for a stroke that is still being drawn
 	compactAfter = 200
 )
 
@@ -188,7 +189,7 @@ func (g *Gateway) ServeDoc(w http.ResponseWriter, r *http.Request, docID string,
 		}
 		switch data[0] {
 		case msgAwareness:
-			if len(data) <= 4096 {
+			if len(data) <= maxAwareness {
 				rm.mu.Lock()
 				rm.broadcast(c, websocket.MessageBinary, data)
 				rm.mu.Unlock()

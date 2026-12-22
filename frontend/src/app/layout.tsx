@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import Header from "@/components/Header";
 import { SessionProvider } from "@/lib/session";
+import "@fontsource-variable/plus-jakarta-sans";
+import { DialogProvider } from "@/components/Dialog";
 import "./globals.css";
 
 export const metadata = {
@@ -17,8 +19,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <SessionProvider>
-          <Header />
-          {children}
+          <DialogProvider>
+            <Header />
+            {children}
+          </DialogProvider>
         </SessionProvider>
       </body>
     </html>

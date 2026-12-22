@@ -2,7 +2,7 @@ export type User = { id: string; email: string; name: string };
 export type Role = "owner" | "editor" | "viewer";
 export type Workspace = { id: string; name: string; role: Role };
 export type Member = { id: string; name: string; email: string; role: Role };
-export type FileType = "sheet" | "doc" | "board";
+export type FileType = "sheet" | "doc" | "board" | "whiteboard";
 export type FileInfo = { id: string; workspaceId: string; title: string; type: FileType; updatedAt: string; role?: Role };
 
 declare global {

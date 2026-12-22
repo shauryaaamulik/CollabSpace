@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useDialog } from "@/components/Dialog";
 import AuthForm from "@/components/AuthForm";
 import { useWorkspaces } from "@/components/useWorkspaces";
 import { api, getToken, wsUrl, type Workspace } from "@/lib/api";
@@ -21,7 +22,7 @@ function Chat() {
   const { workspaces, current, select, error } = useWorkspaces();
   return (
     <main className="wide">
-      <div className="row">
+      <div className="row page-head"><h1 className="h1">Chat</h1><span className="spacer" />
         <select aria-label="Workspace" value={current?.id ?? ""} onChange={(e) => select(e.target.value)}>
           {workspaces.map((w) => (
             <option key={w.id} value={w.id}>
@@ -53,6 +54,7 @@ function Body({ text, name }: { text: string; name: string }) {
 
 function ChatRoom({ ws }: { ws: Workspace }) {
   const { user } = useSession();
+  const dialog = useDialog();
   const [channels, setChannels] = useState<Channel[]>([]);
   const [channel, setChannel] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -149,7 +151,7 @@ function ChatRoom({ ws }: { ws: Workspace }) {
   };
 
   const addChannel = async () => {
-    const name = prompt("Channel name");
+    const name = await dialog.ask({ title: "New channel", label: "Channel name", confirm: "Create" });
     if (!name) return;
     try {
       const c = await api<Channel>(`/api/workspaces/${ws.id}/channels`, "POST", { name });
@@ -184,8 +186,8 @@ function ChatRoom({ ws }: { ws: Workspace }) {
           )}
           {messages.length === 0 && <p className="muted">No messages yet.</p>}
           {messages.map((m) => (
-            <div key={m.id} className="comment">
-              <strong>{m.author}</strong>{" "}
+            <div key={m.id} className={m.userId === user!.id ? "msg mine" : "msg"}>
+              <strong>{m.author.toLowerCase()}</strong>{" "}
               <span className="muted">{new Date(m.createdAt).toLocaleString()}</span>
               <Body text={m.body} name={user!.name} />
             </div>

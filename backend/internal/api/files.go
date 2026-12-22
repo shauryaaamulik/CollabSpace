@@ -19,6 +19,8 @@ type fileDTO struct {
 	Role        workspace.Role `json:"role,omitempty"`
 }
 
+var fileTypes = map[string]bool{"doc": true, "sheet": true, "board": true, "whiteboard": true}
+
 type commentDTO struct {
 	ID        string    `json:"id"`
 	Author    string    `json:"author"`
@@ -96,8 +98,8 @@ func (a *API) createFile(w http.ResponseWriter, r *http.Request, u auth.User) er
 		return err
 	}
 	title, ok := clean(in.Title, 120)
-	if !ok || (in.Type != "doc" && in.Type != "sheet" && in.Type != "board") {
-		return fail(http.StatusBadRequest, "a title and a type of doc, sheet or board are required")
+	if !ok || !fileTypes[in.Type] {
+		return fail(http.StatusBadRequest, "a title and a type of doc, sheet, board or whiteboard are required")
 	}
 	f := fileDTO{WorkspaceID: wsID, Title: title, Type: in.Type, Role: role}
 	if err := a.db.QueryRowContext(r.Context(),
