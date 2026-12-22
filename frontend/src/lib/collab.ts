@@ -1,20 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { IndexeddbPersistence } from "y-indexeddb";
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { api, ApiError, getToken, wsUrl, type User } from "./api";
 import { pauseWhenHidden } from "./idle";
+import { colorFor, freeColor, readPeers, type Peer } from "./presence";
 
 const UPDATE = 0;
 const AWARENESS = 1;
 const SNAPSHOT = 2;
 const REMOTE = Symbol("remote");
 
-export type Peer = { id: number; name: string; color: string; cursor?: string; seen: number };
 export type Status = "connecting" | "saved" | "saving" | "offline" | "closed" | "rejected";
-
-const COLORS = ["#2563eb", "#db2777", "#059669", "#d97706", "#7c3aed", "#dc2626"];
 
 const frame = (type: number, body: Uint8Array) => {
   const out = new Uint8Array(body.length + 1);
@@ -28,16 +27,16 @@ const frame = (type: number, body: Uint8Array) => {
  * changes made while disconnected are sent after reconnecting.
  */
 export function useCollab(fileId: string, user: User, canWrite: boolean) {
-  const [doc, setDoc] = useState<Y.Doc | null>(null);
+  const [session, setSession] = useState<{ doc: Y.Doc; awareness: Awareness } | null>(null);
   const [status, setStatus] = useState<Status>("connecting");
   const [ready, setReady] = useState(false);
   const [peers, setPeers] = useState<Peer[]>([]);
-  const sendPresence = useRef<(cursor?: string) => void>(() => {});
 
   useEffect(() => {
     const ydoc = new Y.Doc();
     const local = new IndexeddbPersistence(`cs:${user.id}:${fileId}`, ydoc);
-    const others = new Map<number, Peer>();
+    const awareness = new Awareness(ydoc);
+    awareness.setLocalStateField("user", { name: user.name.toLowerCase(), color: colorFor(ydoc.clientID) });
     let ws: WebSocket | null = null;
     let shadow: Y.Doc | null = null; // what the server has, built during the initial load
     let stopped = false;
@@ -45,19 +44,24 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
     let pending = 0;
     let attempts = 0;
     let retry: ReturnType<typeof setTimeout>;
-    let cursor: string | undefined;
 
-    const publishPeers = () => setPeers([...others.values()]);
     const open = () => ws?.readyState === WebSocket.OPEN && !shadow;
-    const presence = (gone = false) => {
+    const announce = () => {
       if (ws?.readyState !== WebSocket.OPEN) return;
-      const me = { id: ydoc.clientID, name: user.name, color: COLORS[ydoc.clientID % COLORS.length], cursor, gone };
-      ws.send(frame(AWARENESS, new TextEncoder().encode(JSON.stringify(me))));
+      ws.send(frame(AWARENESS, encodeAwarenessUpdate(awareness, [ydoc.clientID])));
     };
-    sendPresence.current = (c) => {
-      cursor = c;
-      presence();
-    };
+    const dropOthers = () =>
+      removeAwarenessStates(awareness, [...awareness.getStates().keys()].filter((id) => id !== ydoc.clientID), REMOTE);
+
+    awareness.on("update", ({ added }: { added: number[] }, origin: unknown) => {
+      if (origin !== REMOTE) return announce();
+      if (added.length) announce(); // introduce ourselves to newcomers
+    });
+    awareness.on("change", () => {
+      const color = freeColor(awareness.getStates(), ydoc.clientID);
+      if (color) awareness.setLocalStateField("user", { ...awareness.getLocalState()?.user, color });
+      setPeers(readPeers(awareness.getStates(), ydoc.clientID));
+    });
     const push = (update: Uint8Array) => {
       pending++;
       setStatus("saving");
@@ -75,12 +79,7 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
         Y.applyUpdate(ydoc, body, REMOTE);
       } else if (data[0] === AWARENESS) {
         try {
-          const p = JSON.parse(new TextDecoder().decode(body));
-          const isNew = !others.has(p.id);
-          if (p.gone) others.delete(p.id);
-          else others.set(p.id, { ...p, seen: Date.now() });
-          publishPeers();
-          if (isNew && !p.gone) presence(); // introduce ourselves to newcomers
+          applyAwarenessUpdate(awareness, body, REMOTE);
         } catch {
           /* ignore malformed presence */
         }
@@ -106,7 +105,7 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
         }
         attempts = 0;
         setReady(true);
-        presence();
+        announce();
       } else if (msg.type === "ack") {
         pending = Math.max(0, pending - 1);
         if (pending === 0) setStatus("saved");
@@ -134,8 +133,7 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
         if (stopped) return;
         shadow?.destroy();
         shadow = null;
-        others.clear();
-        publishPeers();
+        dropOthers();
         // The server refused what we sent (now view-only, or too large), so
         // retrying would fail the same way. Reloading picks up the current role.
         if (event.code === 1008 || event.code === 1009) return setStatus("rejected");
@@ -154,13 +152,7 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
       };
     }
 
-    const heartbeat = setInterval(() => {
-      presence();
-      for (const [id, p] of others) if (Date.now() - p.seen > 35_000) others.delete(id);
-      publishPeers();
-    }, 15_000);
-
-    setDoc(ydoc);
+    setSession({ doc: ydoc, awareness });
     setReady(false);
     let stopIdle = () => {};
     local.whenSynced.then(() => {
@@ -184,8 +176,8 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
     return () => {
       stopped = true;
       stopIdle();
-      presence(true);
-      clearInterval(heartbeat);
+      removeAwarenessStates(awareness, [ydoc.clientID], "leave"); // tells the others
+      awareness.destroy();
       clearTimeout(retry);
       ws?.close();
       shadow?.destroy();
@@ -194,6 +186,5 @@ export function useCollab(fileId: string, user: User, canWrite: boolean) {
     };
   }, [fileId, user.id, user.name, canWrite]);
 
-  const setCursor = useCallback((c?: string) => sendPresence.current(c), []);
-  return { doc, status, ready, peers, setCursor };
+  return { doc: session?.doc ?? null, awareness: session?.awareness ?? null, status, ready, peers };
 }

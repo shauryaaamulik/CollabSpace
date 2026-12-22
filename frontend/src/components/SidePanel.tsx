@@ -5,6 +5,7 @@ import { yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import * as Y from "yjs";
 import { api, type FileInfo } from "@/lib/api";
+import { useDialog } from "./Dialog";
 
 type Comment = { id: string; author: string; body: string; resolved: boolean; createdAt: string };
 type Version = { id: string; label: string; author: string; createdAt: string };
@@ -22,8 +23,14 @@ function restore(doc: Y.Doc, old: Y.Doc, file: FileInfo, editor: Editor | null) 
     editor?.commands.setContent(yXmlFragmentToProsemirrorJSON(old.getXmlFragment("default")));
     return;
   }
-  const names = file.type === "sheet" ? ["cells"] : ["columns", "cards"];
+  const names = file.type === "sheet" ? ["cells", "styles"] : ["columns", "cards"];
   doc.transact(() => {
+    if (file.type === "whiteboard") {
+      const live = doc.getArray("shapes");
+      live.delete(0, live.length);
+      live.push(old.getArray("shapes").toArray());
+      return;
+    }
     for (const name of names) {
       const live = doc.getMap(name);
       live.clear();
@@ -38,6 +45,7 @@ export default function SidePanel({ file, doc, editor, canWrite, ready }: Props)
   const [comments, setComments] = useState<Comment[]>([]);
   const [versions, setVersions] = useState<Version[]>([]);
   const [error, setError] = useState("");
+  const dialog = useDialog();
   const base = `/api/files/${file.id}`;
 
   const refresh = useCallback(async () => {
@@ -105,8 +113,8 @@ export default function SidePanel({ file, doc, editor, canWrite, ready }: Props)
       {canWrite && (
         <button
           disabled={!ready}
-          onClick={() => {
-            const label = prompt("Name this version", new Date().toLocaleString());
+          onClick={async () => {
+            const label = await dialog.ask({ title: "Name this version", initial: new Date().toLocaleString(), confirm: "Save" });
             if (label) void run(() => saveVersion(label));
           }}
         >
@@ -123,8 +131,8 @@ export default function SidePanel({ file, doc, editor, canWrite, ready }: Props)
             <button
               className="link"
               disabled={!ready}
-              onClick={() => {
-                if (!confirm("Restore this version? The current content is saved as a version first.")) return;
+              onClick={async () => {
+                if (!(await dialog.confirm({ title: "Restore this version?", message: "The current content is saved as a version first.", confirm: "Restore" }))) return;
                 void run(async () => {
                   const { state } = await api<{ state: string }>(`${base}/versions/${v.id}`);
                   await saveVersion("Before restore");

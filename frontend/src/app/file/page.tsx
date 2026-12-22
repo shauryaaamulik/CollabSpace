@@ -2,10 +2,13 @@
 
 import type { Editor } from "@tiptap/react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import AuthForm from "@/components/AuthForm";
 import Board from "@/components/Board";
 import DocEditor from "@/components/DocEditor";
+import Whiteboard from "@/components/Whiteboard";
 import Sheet from "@/components/Sheet";
 import SidePanel from "@/components/SidePanel";
 import { api, type FileInfo, type User } from "@/lib/api";
@@ -51,16 +54,17 @@ function FileLoader() {
 
 function FileView({ file, user }: { file: FileInfo; user: User }) {
   const canWrite = file.role !== "viewer";
-  const { doc, status, ready, peers, setCursor } = useCollab(file.id, user, canWrite);
+  const { doc, awareness, status, ready, peers } = useCollab(file.id, user, canWrite);
   const [editor, setEditor] = useState<Editor | null>(null);
   const onEditor = useCallback((e: Editor | null) => setEditor(e), []);
   const editable = canWrite && status !== "closed" && status !== "rejected";
 
   return (
     <main className="wide">
-      <div className="row">
-        <h2>{file.title}</h2>
-        <span className="muted" role="status">
+      <div className="row page-head">
+        <Link href="/" className="back" aria-label="Back home"><ArrowLeft size={18} /></Link>
+        <h1 className="h1">{file.title}</h1>
+        <span className={`pill ${status}`} role="status">
           {STATUS[status]}
           {!canWrite && " · view only"}
         </span>
@@ -71,15 +75,16 @@ function FileView({ file, user }: { file: FileInfo; user: User }) {
           </span>
         ))}
       </div>
-      {doc && (
+      {doc && awareness && (
         <div className="workspace">
           <div className="content">
             {!ready && status === "connecting" && <p className="muted">Loading content…</p>}
             {file.type === "sheet" && (
-              <Sheet doc={doc} canWrite={editable} title={file.title} peers={peers} setCursor={setCursor} />
+              <Sheet doc={doc} awareness={awareness} canWrite={editable} title={file.title} peers={peers} />
             )}
-            {file.type === "doc" && <DocEditor doc={doc} canWrite={editable} onEditor={onEditor} />}
-            {file.type === "board" && <Board doc={doc} canWrite={editable} />}
+            {file.type === "doc" && <DocEditor doc={doc} awareness={awareness} canWrite={editable} title={file.title} onEditor={onEditor} />}
+            {file.type === "board" && <Board doc={doc} awareness={awareness} canWrite={editable} peers={peers} />}
+            {file.type === "whiteboard" && <Whiteboard doc={doc} awareness={awareness} canWrite={editable} peers={peers} title={file.title} />}
           </div>
           <SidePanel file={file} doc={doc} editor={editor} canWrite={editable} ready={ready} />
         </div>

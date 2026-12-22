@@ -3,14 +3,18 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import * as Y from "yjs";
 import { cellRef, COLS, createEvaluator, ROWS } from "@/lib/formula";
-import type { Peer } from "@/lib/collab";
+import { safeColor, type Peer } from "@/lib/presence";
+import type { Awareness } from "y-protocols/awareness";
+import { AlignCenter, AlignLeft, AlignRight, Bold, Download, Italic, PaintBucket, Palette } from "lucide-react";
 
 const LOCAL = "local-edit";
 
-type Props = { doc: Y.Doc; canWrite: boolean; title: string; peers: Peer[]; setCursor: (c?: string) => void };
+type CellStyle = { b?: boolean; i?: boolean; a?: "left" | "center" | "right"; c?: string; bg?: string };
+type Props = { doc: Y.Doc; awareness: Awareness; canWrite: boolean; title: string; peers: Peer[] };
 
-export default function Sheet({ doc, canWrite, title, peers, setCursor }: Props) {
+export default function Sheet({ doc, awareness, canWrite, title, peers }: Props) {
   const cells = useMemo(() => doc.getMap<string>("cells"), [doc]);
+  const styles = useMemo(() => doc.getMap<CellStyle>("styles"), [doc]);
   const [version, bump] = useReducer((n: number) => n + 1, 0);
   const [sel, setSel] = useState<[number, number]>([0, 0]);
   const [draft, setDraft] = useState<string | null>(null);
@@ -20,13 +24,21 @@ export default function Sheet({ doc, canWrite, title, peers, setCursor }: Props)
 
   useEffect(() => {
     cells.observe(bump);
-    undo.current = new Y.UndoManager(cells, { trackedOrigins: new Set([LOCAL]) });
+    styles.observe(bump);
+    undo.current = new Y.UndoManager([cells, styles], { trackedOrigins: new Set([LOCAL]) });
     bump();
     return () => {
       cells.unobserve(bump);
+      styles.unobserve(bump);
       undo.current?.destroy();
     };
-  }, [cells]);
+  }, [cells, styles]);
+
+  const style = (r: string) => styles.get(r);
+  const restyle = (patch: Partial<CellStyle>) => {
+    if (!canWrite) return;
+    doc.transact(() => styles.set(ref, { ...styles.get(ref), ...patch }), LOCAL);
+  };
 
   // Recomputed on every change; `version` marks when the map was edited.
   const show = useMemo(() => createEvaluator((r) => cells.get(r) ?? ""), [cells, version]);
@@ -50,7 +62,7 @@ export default function Sheet({ doc, canWrite, title, peers, setCursor }: Props)
     commit();
     const next: [number, number] = [Math.max(0, Math.min(COLS - 1, col)), Math.max(0, Math.min(ROWS - 1, row))];
     setSel(next);
-    setCursor(cellRef(...next));
+    awareness.setLocalStateField("cell", cellRef(...next));
     grid.current?.focus();
     document.getElementById(`cell-${cellRef(...next)}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
@@ -118,7 +130,7 @@ export default function Sheet({ doc, canWrite, title, peers, setCursor }: Props)
     URL.revokeObjectURL(a.href);
   };
 
-  const peerAt = new Map(peers.filter((p) => p.cursor).map((p) => [p.cursor, p]));
+  const peerAt = new Map(peers.filter((p) => p.cell).map((p) => [p.cell, p]));
 
   return (
     <div>
@@ -133,7 +145,14 @@ export default function Sheet({ doc, canWrite, title, peers, setCursor }: Props)
           onBlur={commit}
           placeholder="Value or formula, e.g. =SUM(A1:A5)"
         />
-        <button onClick={exportCsv}>Export CSV</button>
+        <button className="tool" aria-label="Bold" aria-pressed={!!style(ref)?.b} onClick={() => restyle({ b: !style(ref)?.b })}><Bold size={16} /></button>
+        <button className="tool" aria-label="Italic" aria-pressed={!!style(ref)?.i} onClick={() => restyle({ i: !style(ref)?.i })}><Italic size={16} /></button>
+        <button className="tool" aria-label="Align left" onClick={() => restyle({ a: "left" })}><AlignLeft size={16} /></button>
+        <button className="tool" aria-label="Align centre" onClick={() => restyle({ a: "center" })}><AlignCenter size={16} /></button>
+        <button className="tool" aria-label="Align right" onClick={() => restyle({ a: "right" })}><AlignRight size={16} /></button>
+        <label className="tool" title="Text colour"><Palette size={16} /><input type="color" aria-label="Text colour" value={safeColor(style(ref)?.c, "#111827")} onChange={(e) => restyle({ c: e.target.value })} /></label>
+        <label className="tool" title="Fill colour"><PaintBucket size={16} /><input type="color" aria-label="Fill colour" value={safeColor(style(ref)?.bg, "#ffffff")} onChange={(e) => restyle({ bg: e.target.value })} /></label>
+        <button className="tool" aria-label="Export CSV" title="Export CSV" onClick={exportCsv}><Download size={16} /></button>
       </div>
       <div className="sheet" ref={grid} tabIndex={0} onKeyDown={onKey} onPaste={onPaste}>
         <table>
@@ -158,8 +177,15 @@ export default function Sheet({ doc, canWrite, title, peers, setCursor }: Props)
                       key={c}
                       id={`cell-${id}`}
                       className={active ? "active" : ""}
-                      style={peer ? { boxShadow: `inset 0 0 0 2px ${peer.color}` } : undefined}
-                      title={peer?.name}
+                      data-peer={peer?.name}
+                      style={{
+                        ...(peer ? { boxShadow: `inset 0 0 0 2px ${peer.color}`, ["--peer" as string]: peer.color } : {}),
+                        fontWeight: style(id)?.b ? 700 : undefined,
+                        fontStyle: style(id)?.i ? "italic" : undefined,
+                        textAlign: ["left", "center", "right"].includes(style(id)?.a ?? "") ? style(id)?.a : undefined,
+                        color: style(id)?.c ? safeColor(style(id)?.c) : undefined,
+                        background: style(id)?.bg ? safeColor(style(id)?.bg) : undefined,
+                      }}
                       onClick={() => !(active && draft !== null) && select(c, r)}
                       onDoubleClick={() => canWrite && setDraft(cells.get(id) ?? "")}
                     >
